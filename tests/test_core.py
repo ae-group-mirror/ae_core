@@ -534,13 +534,62 @@ class TestAeLogging:
             sub: Any = None
             sub_thread = threading.Thread(target=sub_app_po)
             sub_thread.start()
-            while not sub_printed:      # NOT ENOUGH fails on gitlab CI: not sub or not sub.active_log_stream:
+            while not sub_printed:      # NOT ENOUGH fails on GitLab CI: not sub or not sub.active_log_stream:
                 pass                    # wait until the sub-thread has called init_logging()
+            # noinspection unreachable-code
+            print_out(mp + tst_out + "_1")
+            # noinspection unreachable-code
+            app.po(mp + tst_out + "_2")
+            # noinspection unreachable-code
+            sub.init_logging()          # close the sub-app log file created by sub_thread
+            # noinspection unreachable-code
+            sub_thread.join()
+            # noinspection unreachable-code
+            app.init_logging()          # close the main-app log file
+            # noinspection unreachable-code
+            assert os_path_isfile(sp + log_file)
+            # noinspection unreachable-code
+            assert os_path_isfile(mp + log_file)
+        finally:
+            contents = delete_files(sp + log_file, ret_type='contents')
+            assert len(contents)
+            assert mp + tst_out + "_1" in contents[0]
+            assert mp + tst_out + "_2" in contents[0]
+            assert sp + tst_out in contents[0]
+            contents = delete_files(mp + log_file, ret_type='contents')
+            assert len(contents)
+            assert mp + tst_out + "_1" in contents[0]
+            assert mp + tst_out + "_2" in contents[0]
+            assert sp + tst_out not in contents[0]
+
+    def test_threaded_sub_app_logging_with_event(self, restore_app_env):
+        sub_printed = threading.Event()
+        sub: Any = None
+
+        def sub_app_po():
+            """ test thread function """
+            nonlocal sub
+            sub = AppBase('test_sub_app_thread', app_name=sp)
+            sub.init_logging(log_file_name=sp + log_file)
+            sub.po(sp + tst_out)
+            sub_printed.set()
+
+        log_file = 'test_threaded_sub_app_logging.log'
+        tst_out = 'print-out to log file'
+        mp = "MAIN_"
+        sp = "SUB__"
+        try:
+            app = AppBase('test_main_app_thread', app_name=mp, multi_threading=True)
+            app.init_logging(log_file_name=mp + log_file)
+            sub_thread = threading.Thread(target=sub_app_po)
+            sub_thread.start()
+            assert sub_printed.wait(timeout=30), "sub-thread did not finish its first print-out"
+
             print_out(mp + tst_out + "_1")
             app.po(mp + tst_out + "_2")
-            sub.init_logging()          # close the sub-app log file created by sub_thread
+            sub.init_logging()  # close the sub-app log file created by sub_thread
             sub_thread.join()
-            app.init_logging()          # close the main-app log file
+            app.init_logging()  # close the main-app log file
             assert os_path_isfile(sp + log_file)
             assert os_path_isfile(mp + log_file)
         finally:
@@ -829,8 +878,9 @@ class TestAppBase:      # only some basic tests - test coverage is done by :clas
 
     def test_call_method_no_exception_if_not_callable(self, restore_app_env):
         app = AppBase()
-        app.init_called = False
-        app.call_method('init_called')
+        # noinspection unresolved-references
+        app.tst_non_callable = False
+        app.call_method('tst_non_callable')
 
     def test_call_method_no_exception_if_raises_exception(self, restore_app_env):
         app = AppBase()
@@ -843,8 +893,9 @@ class TestAppBase:      # only some basic tests - test coverage is done by :clas
 
     def test_call_method_no_exception_if_error_in_lambda(self, restore_app_env):
         app = AppBase()
-        app.test_method = lambda *_args: 3 / 0
-        app.call_method('test_method')
+        # noinspection unresolved-references
+        app.tst_method = lambda *_args: 3 / (1 - 1)    # division by zero
+        app.call_method('tst_method')
 
     def test_call_method_catch_lookup_error_exception(self, restore_app_env):
         app = AppBase()
@@ -1077,7 +1128,8 @@ class TestAppBase:      # only some basic tests - test coverage is done by :clas
         app = AppBase()
         app.py_log_params = {'tst_param': 'tst_log_param_value'}
 
-        with patch('ae.core.logging.shutdown') as mock_log_shutdown:
+        # with patch('ae.core.logging' + '.shutdown') as mock_log_shutdown:  # ?!?!? works in broken PyCharm 2026.2.3
+        with patch('logging.shutdown') as mock_log_shutdown:
             app.shutdown(None)
 
         mock_log_shutdown.assert_called()

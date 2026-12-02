@@ -1,246 +1,8 @@
 """
-application core constants, helper functions and base classes
-=============================================================
-
-this module declares app-specific core constants, helper functions and base classes for all operating systems
-and GUI frameworks that are supported by the ae portions namespace. using this portion reduces the amount of code in
-your application project (and of other ae namespace modules/portions).
-
-.. note::
-    on import of this portion, and before the app environment got initialized, it calls the function
-    :func:`~ae.updater.check_all` of the :mod:`ae.updater` portion in order to prepare the app
-    on the first start after their installation, and to check for updates of the app on every app start.
-
-
-core constants
---------------
-
-there are three debug level constants: :data:`DEBUG_LEVEL_DISABLED`, :data:`DEBUG_LEVEL_ENABLED` and
-:data:`DEBUG_LEVEL_VERBOSE`. short names for all debug level constants are provided by the dict :data:`DEBUG_LEVELS`.
-the debug level of your application can be either set in your code or optionally data-driven externally (using the
-:ref:`config-files` or :ref:`config-options` of the module :mod:`ae.console`).
-
-to use the :mod:`python logging module <logging>` in conjunction with this module, the constant :data:`LOGGING_LEVELS`
-is providing a mapping between the debug levels and the python logging levels.
-
-the encoding of strings into byte-strings (to output them to the console/stdout or to file contents) can be tricky
-sometimes. to not lose any logging output because of invalid characters, this module will automatically handle any
-:exc:`UnicodeEncodeError` exception for you. invalid characters will then automatically be converted to the 'ascii'
-encoding (see :func:`~ae.base.force_encoding`) with the default error handling method specified by
-:data:`~ae.base.DEF_ENCODE_ERRORS` (both defined in the :mod:`ae.base` namespace portion/module).
-
-the constants :data:`PACKAGE_NAME`, :data:`PACKAGE_DOMAIN` and :data:`PERMISSIONS` are mainly used for
-apps running on mobile devices (Android or iOS). to avoid redundancies, these values get loaded and registered
-from the build config file 'buildozer.spec' - if it exists in the current working directory.
-
-
-core helper functions
----------------------
-
-the :func:`print_out` function, which is fully compatible to pythons :func:`print`, is using the encoding helper
-functions :func:`~ae.base.force_encoding` and :func:`~.ae.base.to_ascii` to autocorrect invalid characters.
-
-the function :func:`hide_dup_line_prefix` is very practical if you want to remove or hide redundant line prefixes in
-your log files, to make them better readable.
-
-the two functions :func:`request_app_permissions` and :func:`start_app_service` get only implemented if your app is
-running in Android OS; in other systems they are declared no-op dummy functions. the first one gets called automatically
-on app start to request permissions from the app user (if not already granted), and the second one allows you
-to start a background service for your app.
-
-
-base class for main- and sub-app threads
-----------------------------------------
-
-to apply logging and debugging features to your application, at least one instance of the
-class :class:`~ae.core.AppBase`, provided by this portion, has to be created. only the first instance
-of this class created at run-time represents the main application thread, having the value `True`
-in its app instance property :attr:`~ae.core.AppBase.is_main_app`.
-
-additional sub-app instances of :class:`~ae.core.AppBase` can be created if your app needs separate
-logging/debugging configuration for one of their sub-threads (e.g., for
-web or database server threads integrated in your app).
-
-the :meth:`~AppBase.shutdown` method will make sure that first all the created sub-thread instances will get
-terminated and joined to the main app thread. additionally, all print-out buffers will be flushed into any
-activated log files.
-
-
-basic usage of an application base class
-........................................
-
-at the top of your python application main file/module create an instance of the class :class:`AppBase`::
-
-    \"\"\" docstring at the top of the main module of your application \"\"\"
-    from ae.core import AppBase
-
-    __version__ = '1.2.3'
-
-    ca = AppBase()
-
-in the above example the :class:`AppBase` instance will automatically use the docstring title of the module as
-application title and the string in the module variable __version___ as the app version. to overwrite these defaults,
-pass your application title and version string via the arguments :paramref:`~AppBase.app_title` and
-:paramref:`~AppBase.app_version` to the instantiation of :class:`AppBase`::
-
-    ca = AppBase(app_title="title of this app instance", app_version='3.2.1')
-
-other automatically initialized instance attributes of :class:`AppBase` are documented underneath in the
-:class:`class docstring <AppBase>`. they include e.g., the
-:attr:`date and time when the instance got created <AppBase.startup_beg>`, the
-:attr:`name/id of this application instance <AppBase.app_name>` or the :attr:`application path <AppBase.app_path>`.
-
-
-application class hierarchy
-...........................
-
-for most use cases you will not instantiate from :class:`AppBase` directly - instead you will instantiate one of the
-extended application classes that are inherited from this base class.
-
-the class :class:`~ae.console.ConsoleApp` e.g., inherits from :class:`AppBase` and is adding configuration options and
-variables to it. so in your console application it is recommended to directly use instances of
-:class:`~ae.console.ConsoleApp` instead of :class:`AppBase`.
-
-for applications with a GUI use instead one of the classes :class:`~ae.kivy.apps.KivyMainApp`,
-:class:`~ae.enaml_app.EnamlMainApp` or :class:`~ae.toga_app.TogaMainApp`.
-
-
-application logging
--------------------
-
-print-outs are an essential tool for the debugging and logging of your application at run-time. in python the print-outs
-are done with the :func:`print` function or with the python :mod:`logging` module. these print-outs get sent per default
-to the standard output and error streams of your OS and so displayed on your system console/shell. the :func:`print_out`
-function and the :meth:`~AppBase.print_out` method of this :mod:`.core` module are adding two more sophisticated ways
-for print-outs to the console/log-files.
-
-using :class:`AppBase` is making the logging much easier and also ensures that print-outs of any imported library or
-package will be included within your log files. this is done by redirecting the standard output and error streams to
-your log files with the help of the :class:`_PrintingReplicator` class.
-
-headless server applications like web servers are mostly not allowed to use the standard output streams. for some
-of these applications you could redirect the standard output and error streams to a log file by using the OS redirection
-character (``>``):
-
-    python your_application.py >log_std_out.log 2>log_std_err.log
-
-but because most web servers don't allow you to use this redirection, you can alternatively specify the
-:paramref:`~AppBase.suppress_stdout` parameter as ``True`` in the instantiation of an :class:`AppBase` instance.
-additionally, you can call the :meth:`~AppBase.init_logging` method to activate a log file. after that, all
-the print-outs of your application and libraries will only appear in your log file.
-
-also, in complex applications, where huge print-outs to the console can get lost easily, you want to use a log file
-instead. but even a single log file can get messy to read, especially for multithreading server applications. for that,
-additional sub-app/sub-thread instances of :class:`~ae.console.ConsoleApp` can be created for each thread/sub-app
-in order to specify their separate/own log file configuration.
-
-using this module ensures that any crashes or freezes happening in your application will be fully logged. apart from the
-graceful handling of :exc:`UnicodeEncodeError` exceptions, the :mod:`Python faulthandler <faulthandler>` will be
-enabled automatically to catch system errors and to dump a traceback of them to the console and any activated log file.
-
-
-activate ae log file
-....................
-
-.. _ae-log-file:
-
-ae log files are text files using by default the encoding of your OS console/shell. to activate the redirection of your
-application print-outs into an ae log file for a :class:`AppBase` instance, you simply specify the file name of the log
-file in the :meth:`~AppBase.init_logging` method call::
-
-    app = AppBase()
-    app.init_logging(log_file_name='my_log_file.log')
-
-
-activate ae logging features
-............................
-
-for multithreaded applications include the thread-id of the printing thread automatically in your log files by
-passing a ``True`` value to the :paramref:`~AppBase.multi_threading` argument. to additionally also suppress any
-print-outs to the standard output/error streams, pass ``True`` to the :paramref:`~AppBase.suppress_stdout` argument::
-
-    app = AppBase(multi_threading=True, suppress_stdout=True)
-    app.init_logging(log_file_name='my_log_file.log')
-
-the log files provided by this module are automatically rotating if the size of a log file succeeds the value in
-MBytes defined in the :data:`LOG_FILE_MAX_SIZE`. to adapt this value to your needs, you can specify the maximum log file
-size in MBytes with the argument :paramref:`~AppBase.init_logging.log_file_size_max` in your call of
-:meth:`~AppBase.init_logging`::
-
-    app.init_logging(log_file_name='my_log_file.log', log_file_size_max=9.)
-
-by using the :class:`~ae.console.ConsoleApp` class instead of :class:`AppBase` you can alternatively store the logging
-configuration of your application within a :ref:`configuration variable <config-variables>` or a
-:ref:`configuration option <config-options>`. the order of precedence to find the appropriate logging configuration of
-each app instance is documented :meth:`here <ae.console.ConsoleApp._init_logging>`.
-
-
-using python logging module
-...........................
-
-if you prefer to use instead the python logging module for the print-outs of your application, then pass a
-:mod:`python logging configuration dictionary <logging.config>` with the individual configuration of your logging
-handlers, files and loggers to the :paramref:`~AppBase.init_logging.py_logging_params` argument of the
-:meth:`~AppBase.init_logging` method::
-
-    app.init_logging(py_logging_params=my_py_logging_config_dict)
-
-passing the python logging configuration dictionary to one of the :class:`AppBase` instances created by your application
-will automatically disable the ae log file of this instance.
-
-
-application debugging
----------------------
-
-the debug features of the :mod:`~ae.core` portion provide additional run-time infos as console and/or log file output.
-the default debug level is set to  :data:`verbose debug output <DEBUG_LEVEL_VERBOSE>`. to change it at runtime first
-import the respective :ref:`debug level constant <debug-level-constants>`.
-
-to set the initial debug level to less verbose output, you could specify at instantiation of your :class:`AppBase` class
-the :data:`DEBUG_LEVEL_ENABLED` constant onto the :paramref:`~AppBase.debug_level` argument::
-
-    app = AppBase(debug_level=:data:`DEBUG_LEVEL_ENABLED`)
-
-by passing :data:`DEBUG_LEVEL_DISABLED` constant all debug print-outs will be disabled.
-
-alternatively, you can set or change the :attr:`~AppBase.debug_level` property at run-time after the instantiation
-of the app instance. to disable debug output, use :data:`DEBUG_LEVEL_DISABLED` constant::
-
-    app.debug_level = DEBUG_LEVEL_DISABLED
-
-to change the debug levels dynamically and keep its last value persistent until the next app start, use the app class
-:class:`~ae.console.ConsoleApp` instead of :class:`AppBase`, because :class:`~ae.console.ConsoleApp` provides the
-debug level property as a :ref:`configuration file variable <config-variables>` and
-as a :ref:`commend line option <config-options>`. this way you can specify
-:ref:`the actual debug level <pre-defined-config-options>` without the need to change (and re-build) your
-application code.
-
-
-temporary directories
----------------------
-
-multiple temporary directories are easily managed with three helper functions provided by this portion. each of them is
-identified by a context id. the first call of :func:`temp_context_get_or_create` does create a new temporary directory
-with an optional subfolder. further calls to this function will either create new contexts or subfolders to an existing
-context. the already created folders of each context can be determined via the function :func:`temp_context_folders`.
-if the context is no longer needed it can be released/cleaned-up by calling the function
-:func:`temp_context_cleanup`.
-
-- :func:`temp_context_get_or_create`: creates a new temporary directory for a specific context or
-  retrieves the path of an existing one.
-- :func:`temp_context_folders`: retrieves a list of folders within a temporary directory context.
-- :func:`temp_context_cleanup`: cleans up and removes a temporary directory for a specific context.
-
-- :data:`TempContextType`: type hint for the temporary directory context.
-- :data:`_temp_folders`: internal variable that stores the temporary folder contexts.
-
-
-.. _debug-level-constants:
-
+application core API
+====================
 """
-# pylint: disable=too-many-lines
 from __future__ import annotations  # allow type forward references (PEP 563), can be removed in Python 3.14+ (PEP 749)
-
 import datetime
 import faulthandler
 import importlib
@@ -263,14 +25,13 @@ from ae.base import (                                                           
     defuse, dummy_function, extend_file, force_encoding, norm_path,
     os_path_basename, os_path_dirname, os_path_isdir, os_path_isfile, os_path_join, os_path_splitext,
     read_file, to_ascii, write_file)
-from ae.system import (                                                                                 # type: ignore
-    app_name_guess, build_config_variable_values, os_platform, stack_var)
+from ae.system import app_name_guess, build_config_variable_values, os_platform, stack_var              # type: ignore
 from ae.paths import (                                                                                  # type: ignore
     PATH_PLACEHOLDERS, add_common_storage_paths, app_data_path, app_docs_path, normalize)
 from ae.updater import check_all                                                                        # type: ignore
 
 
-__version__ = '0.3.90'
+__version__ = '0.4.90'
 
 
 # package and permissions handling defaults for all platforms and frameworks
@@ -279,9 +40,7 @@ PACKAGE_DOMAIN = 'org.test'                                                     
 PERMISSIONS = 'INTERNET,VIBRATE,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE'
 if os_path_isfile('buildozer.spec'):
     PACKAGE_NAME, PACKAGE_DOMAIN, PERMISSIONS = build_config_variable_values(
-        ('package.name', PACKAGE_NAME),
-        ('package.domain', PACKAGE_DOMAIN),
-        ('android.permissions', PERMISSIONS))
+        ('package.name', PACKAGE_NAME), ('package.domain', PACKAGE_DOMAIN), ('android.permissions', PERMISSIONS))
 elif os_platform == 'android':
     _importing_main_name = norm_path(stack_var('__file__') or 'incomplete_main_file' + '.py')
     if os_path_basename(_importing_main_name) in ('__init__' + '.py', '__main__' + '.py'):
@@ -301,7 +60,8 @@ if os_platform == 'android':
 
         :param callback:        optional callback receiving two list arguments with identical length,
                                 the 1st with requested permissions (each of :class:`android.permissions.Permission`) and
-                                the 2nd with booleans stating if the permission got granted (True) or rejected (False).
+                                the 2nd with booleans stating if the permission got granted (`True`)
+                                or rejected (`False`).
         """
         permissions = []
         for permission_str in PERMISSIONS.split(','):
@@ -315,21 +75,6 @@ if os_platform == 'android':
 
         :param service_arg:     string to be assigned to environment variable PYTHON_SERVICE_ARGUMENT on service start.
         :return:                service instance.
-
-        links to other android code and service examples and documentation:
-
-            * `https://python-for-android.readthedocs.io/en/latest/`__
-            * `https://github.com/kivy/python-for-android/tree/develop/pythonforandroid/recipes/android/src/android`__
-            * `https://github.com/tshirtman/kivy_service_osc/blob/master/src/main.py`__
-            * `https://python-for-android.readthedocs.io/en/latest/services/#arbitrary-scripts-services`__
-            * `https://blog.kivy.org/2014/01/building-a-background-application-on-android-with-kivy/`__
-            * `https://github.com/Android-for-Python/Android-for-Python-Users`__
-            * `https://github.com/Android-for-Python/INDEX-of-Examples`__
-
-        big thanks to `Robert Flatt <https://github.com/RobertFlatt>`__ for his investigations, findings and
-        documentations to code and build Kivy apps for the Android OS, and to
-        `Gabriel Pettier <https://github.com/tshirtman>`__ for his service osc example.
-
         """
         service_instance = autoclass(f"{PACKAGE_DOMAIN}.{PACKAGE_NAME}.Service{PACKAGE_NAME.capitalize()}")
         activity = autoclass('org.kivy.android.PythonActivity').mActivity
@@ -344,19 +89,15 @@ else:
     start_app_service = dummy_function
 
 
-# DON'T RE-ORDER: using module doc-string as _debug-level-constants sphinx hyperlink to the following DEBUG_ constants:
 DEBUG_LEVEL_DISABLED: int = 0       #: lowest debug level - only display logging levels ERROR/CRITICAL.
 DEBUG_LEVEL_ENABLED: int = 1        #: minimum debugging info - display logging levels WARNING or higher.
 DEBUG_LEVEL_VERBOSE: int = 2        #: verbose debug info - display logging levels INFO/DEBUG or higher.
-
-DEBUG_LEVELS: dict[int, str] = {DEBUG_LEVEL_DISABLED: 'disabled',
-                                DEBUG_LEVEL_ENABLED: 'enabled',
-                                DEBUG_LEVEL_VERBOSE: 'verbose'}
+DEBUG_LEVELS: dict[int, str] = {
+    DEBUG_LEVEL_DISABLED: 'disabled', DEBUG_LEVEL_ENABLED: 'enabled', DEBUG_LEVEL_VERBOSE: 'verbose'}
 """ numeric ids and names of all supported debug levels. """
 
-LOGGING_LEVELS: dict[int, int] = {DEBUG_LEVEL_DISABLED: logging.WARNING,
-                                  DEBUG_LEVEL_ENABLED: logging.INFO,
-                                  DEBUG_LEVEL_VERBOSE: logging.DEBUG}
+LOGGING_LEVELS: dict[int, int] = {
+    DEBUG_LEVEL_DISABLED: logging.WARNING, DEBUG_LEVEL_ENABLED: logging.INFO, DEBUG_LEVEL_VERBOSE: logging.DEBUG}
 """ association between ae debug levels and python logging levels. """
 
 HIDDEN_CREDENTIALS = ('password', 'token')      #: credential keys that are hidden in print/repr output (not if verbose)
@@ -386,8 +127,8 @@ ori_std_err: TextIO = sys.stderr                    #: original sys.stderr on ap
 
 log_file_lock: threading.RLock = threading.RLock()  #: log file rotation multi-threading lock
 
-
 _LOGGER = None       #: python logger for this module gets lazy/late initialized and only if requested by caller
+_MULTI_THREADING_ACTIVATED: bool = False                #: flag if threading is used in your application
 
 
 def logger_late_init():
@@ -404,20 +145,16 @@ def logger_shutdown():
     logging.shutdown()
 
 
-# pylint: disable=invalid-name
-_multi_threading_activated: bool = False                #: flag if threading is used in your application
-
-
 def activate_multi_threading():
     """ activate multi-threading for all app instances (normally done at the main app startup). """
-    global _multi_threading_activated                   # pylint: disable=global-statement
-    _multi_threading_activated = True
+    global _MULTI_THREADING_ACTIVATED                   # pylint: disable=global-statement
+    _MULTI_THREADING_ACTIVATED = True
 
 
 def _deactivate_multi_threading():
     """ disable multi threading (needed to reset the app environment in unit testing). """
-    global _multi_threading_activated                   # pylint: disable=global-statement
-    _multi_threading_activated = False
+    global _MULTI_THREADING_ACTIVATED                   # pylint: disable=global-statement
+    _MULTI_THREADING_ACTIVATED = False
 
 
 # pylint: disable=too-many-arguments,too-many-branches,too-many-locals,too-many-statements
@@ -429,30 +166,22 @@ def print_out(*objects, sep: str = " ", end: str = '\n', file: TextIO | None = N
     :param objects:             tuple of objects to be printed. if the first object is a string that starts with a
                                 carriage return character (\\\\r), then the print-out will be only sent to the standard
                                 output (and will not be added to any active log files - see also
-                                :paramref:`~print_out.end` argument).
+                                :paramref:`.end` argument).
     :param sep:                 separator character between each printed object/string (defaults to a space char).
     :param end:                 finalizing character added to the end of this print-out (defaults to a
                                 new-line char/\\\\n). pass a carriage-return char (\\\\r) in order to
                                 suppress the print-out into :ref:`ae log file <ae-log-file>` or to any activated python
                                 logger - useful for console/shell processing animation (see :meth:`.tcp.TcpServer.run`).
-    :param file:                output stream object to be printed to (def=None which will use standard output streams).
-                                if given, then the redirection to all active log files and python logging loggers
-                                will be disabled (even if the :paramref:`~print_out.logger` argument is specified).
-    :param flush:               flush stream after printing (def=False).
+    :param file:                output stream object to be printed to (default=`None` which will use standard output
+                                streams). if given, then the redirection to all active log files and python logging
+                                loggers will be disabled (even if the :paramref:`.logger` argument is specified).
+    :param flush:               flush stream after printing (def=`False`).
     :param encode_errors_def:   default error handling to encode (def=:data:`DEF_ENCODE_ERRORS`).
-    :param logger:              used logger to output `objects` (def=None). ignored if the :paramref:`~print_out.file`
+    :param logger:              used logger to output `objects` (def=`None`). ignored if the :paramref:`.file`
                                 argument gets specified/passed.
     :param app:                 the app instance from where this print-out got initiated.
     :param kwargs:              catch unsupported kwargs for debugging (all items will be printed to all the activated
                                 logging/output streams).
-
-    this function is silently handling and autocorrecting string encode errors for output/log streams which are not
-    supporting Unicode. any instance of :class:`AppBase` is providing this function as a method with the
-    :func:`same name <AppBase.print_out>`. it is recommended to call/use this instance method instead of this function.
-
-    in multithreading applications this function prevents dismembered/fluttered print-outs from different threads.
-
-    .. note:: this function has an alias named :func:`.po`.
     """
     processing = end == "\r" or (objects and str(objects[0]).startswith('\r'))  # True if called by Progress.next()
     enc = getattr(file or ori_std_out if processing else sys.stdout, 'encoding', 'utf-8')
@@ -462,15 +191,13 @@ def print_out(*objects, sep: str = " ", end: str = '\n', file: TextIO | None = N
     if main_app:
         file = main_app.log_file_check(file)    # check if late init of the logging system is needed
     if app and app != main_app:
-        # noinspection PyUnresolvedReferences
         file = app.log_file_check(file)         # check sub-app suppress_stdout/log file status and rotation
     else:
         app = main_app
 
-    # pylint: disable=too-many-boolean-expressions
     if processing:
         file = ori_std_out
-    elif logger is not None and file is None and (
+    elif logger is not None and file is None and (  # pylint: disable=too-many-boolean-expressions
             app and app.py_log_params and main_app != app or main_app and main_app.py_log_params):
         use_py_logger = True
         logger_late_init()
@@ -482,10 +209,7 @@ def print_out(*objects, sep: str = " ", end: str = '\n', file: TextIO | None = N
     while retries:
         try:
             print_strings = tuple(map(lambda _: str(_).encode(enc, errors=encode_errors_def).decode(enc), objects))
-            if use_py_logger or _multi_threading_activated:
-                # concatenating objects also prevents fluttered log file content in multi-threading apps
-                # see https://stackoverflow.com/questions/3029816/how-do-i-get-a-thread-safe-print-in-python-2-6
-                # and https://stackoverflow.com/questions/50551637/end-key-in-print-not-thread-safe
+            if use_py_logger or _MULTI_THREADING_ACTIVATED:
                 print_one_str = sep.join(print_strings)
                 sep = ""
                 if end and (not use_py_logger or end != '\n'):
@@ -539,8 +263,9 @@ def verbose_out(*objects, **kwargs):
 def is_debug() -> bool:
     """ determine if the debug level of the main app instance is set/enabled.
 
-    :return:                    True if the debugging of the main app instance is enabled or if the app main instance
-                                did not get registered, else False (main app instance exists, but no debugging enabled).
+    :return:                    `True` if the debugging of the main app instance is enabled or if the app main instance
+                                did not get registered,
+                                else `False` (main app instance exists, but debugging is disabled).
     """
     return getattr(main_app_instance(), 'debug', True)
 
@@ -548,21 +273,14 @@ def is_debug() -> bool:
 def is_verbose() -> bool:
     """ determine if the verbose debug level of the main app instance is set/enabled.
 
-    :return:                    True if the debugging of the main app instance is enabled or if the app main instance
-                                did not get registered, else False (main app exists, but no verbose debugging enabled).
+    :return:                    `True` if the debugging of the main app instance is enabled or if the app main instance
+                                did not get registered, else `False` (main app exists, but no verbose debugging enabled)
     """
     return getattr(main_app_instance(), 'verbose', True)
 
 
 APP_KEY_SEP: str = '@'      #: separator character used in :attr:`~AppBase.app_key` of :class:`AppBase` instance
-
-_APP_INSTANCES: dict[str, 'AppBase'] = {}
-""" dict is holding references to all :class:`AppBase` instances created at run time.
-
-new instance get automatically registered via the :func:`register_app_instance` function called by the method
-:meth:`AppBase.__init__`. the first created :class:`AppBase` instance is the main app instance.
-:data:`_MAIN_APP_INST_KEY` stores the dict key of the main instance.
-"""
+_APP_INSTANCES: dict[str, 'AppBase'] = {}  # dict holding references to :class:`AppBase` instances created at run time
 _MAIN_APP_INST_KEY: str = ''    #: key in :data:`_APP_INSTANCES` of main :class:`AppBase` instance
 
 app_inst_lock: threading.RLock = threading.RLock()  #: app instantiation multi-threading lock
@@ -571,7 +289,7 @@ app_inst_lock: threading.RLock = threading.RLock()  #: app instantiation multi-t
 def main_app_instance() -> AppBase | None:
     """ determine the main instance of the :class:`AppBase` in the current running application.
 
-    :return:                    the main and first-instantiated :class:`AppBase` instance or None (if the app is not
+    :return:                    the main and first-instantiated :class:`AppBase` instance or `None` (if the app is not
                                 fully initialized yet).
     """
     with app_inst_lock:
@@ -659,9 +377,6 @@ class _PrintingReplicator:
     def write(self, any_str: str | bytes) -> None:
         """ write string to ae logging and standard output streams.
 
-        automatically suppressing UnicodeEncodeErrors if the console/shell or log file has different encoding by forcing
-        re-encoding with DEF_ENCODE_ERRORS.
-
         :param any_str:         string or bytes to output.
         """
         message = any_str.decode() if isinstance(any_str, bytes) else any_str
@@ -694,9 +409,7 @@ class _PrintingReplicator:
         return getattr(self.sys_out_obj, attr)
 
 
-_APP_THREADS = weakref.WeakValueDictionary()   # type: weakref.WeakValueDictionary[int, threading.Thread]
-""" weak dict to keep the references of all application threads. added to prevent
-the joining of unit testing threads in the test teardown (resetting app environment). """
+_APP_THREADS: weakref.WeakValueDictionary = weakref.WeakValueDictionary()    #: weak references of all app threads
 
 
 def _register_app_thread():
@@ -709,7 +422,7 @@ def _register_app_thread():
 def _join_app_threads(timeout: float | None = None):
     """ join/finish all app threads and finally deactivate multi-threading.
 
-    :param timeout:             timeout float value in seconds for thread joining (def=None - block/no-timeout).
+    :param timeout:             timeout float value in seconds for thread joining (def=`None` - block/no-timeout).
 
     .. note:: this function has to be called by the main app instance only.
     """
@@ -719,40 +432,12 @@ def _join_app_threads(timeout: float | None = None):
             print_out(f"  **  joining thread id <{app_thread.ident or '?id?': >6}> {app_thread.name=}", logger=_LOGGER)
             app_thread.join(timeout)
             if app_thread.ident is not None:     # mypy needs it because ident is optional, but PyCharm is too silly
-                # noinspection PyTypeChecker
                 _APP_THREADS.pop(app_thread.ident)
     _deactivate_multi_threading()
 
 
 class AppBase:  # pylint: disable=too-many-instance-attributes
-    """ provides easy logging and debugging for your application.
-
-    most applications only need a single instance of this class; apps with threads could create separate instances
-    for each thread.
-
-    instance Attributes (ordered alphabetically - ignoring underscore characters):
-
-    * :attr:`app_key` id/key of this application instance.
-    * :attr:`app_name` basename (without the file name extension) of the executable.
-    * :attr:`app_path` file path of app executable.
-    * :attr:`app_title` application title/description.
-    * :attr:`app_version` application version (set via the :paramref:`AppBase.app_version` argument).
-    * :attr:`debug_level` debug level of this instance.
-    * :attr:`_last_log_line_prefix` last ae log file line prefix that got print-out to the log of this app instance.
-    * :attr:`_log_buf_stream` ae log file buffer stream.
-    * :attr:`_log_file_index` index of the current rotation ae log file backup.
-    * :attr:`_log_file_name` path and file name of the ae log file.
-    * :attr:`_log_file_size_max` maximum size in MBytes of an ae log file.
-    * :attr:`_log_file_stream` ae log file TextIO output stream.
-    * :attr:`_log_with_timestamp` log timestamp line prefix if True or a non-empty strftime compatible format string.
-    * :attr:`py_log_params` python logging config dictionary.
-    * :attr:`_nul_std_out` null stream used to prevent print-outs to :attr:`standard output <sys.stdout>`.
-    * :attr:`_got_shut_down` flag set to True if this main|sub application instance got already fully shutdown.
-    * :attr:`startup_beg` datetime of the start of instantiation/startup of this app instance.
-    * :attr:`startup_end` datetime of the end of the instantiation/startup of this application instance.
-    * :attr:`suppress_stdout` flag set to True if this application does not print to stdout/console.
-    * :attr:`sys_env_id` system environment id of this application instance.
-    """
+    """ core class providing easy logging and debugging for your application. """
     app_title: str = ""                             #: title/description of this app instance
     app_name: str = ''                              #: name of this app instance
     app_version: str = ''                           #: version of this app instance
@@ -766,10 +451,10 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
     _log_file_index: int = 0                        #: log file index (for rotating logs)
     _log_file_size_max: float = LOG_FILE_MAX_SIZE   #: maximum log file size in MBytes (rotating log files)
     _log_file_name: str = ""                        #: log file name
-    _log_with_timestamp: bool | str = False         #: True of strftime format string to enable timestamp
+    _log_with_timestamp: bool | str = False         #: `True` of strftime format string to enable timestamp
     _nul_std_out: TextIO | None = None              #: logging null stream
     py_log_params: dict[str, Any] = {}              #: dict of config parameters for py logging
-    _got_shut_down: bool = False                    #: True if this app instance got already shut down
+    _got_shut_down: bool = False                    #: `True` if this app instance got already shut down
 
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     def __init__(self, app_title: str = '', app_name: str = '', app_version: str = '', sys_env_id: str = '',
@@ -788,8 +473,8 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
                                 the default value of this argument is an empty string.
         :param debug_level:     default debug level to set the instance attribute :attr:`~ae.core.AppBase.debug_level`.
                                 the default value of this argument is :data:`~ae.core.DEBUG_LEVEL_DISABLED`.
-        :param multi_threading: pass True if this instance will be used in a multi-threading app.
-        :param suppress_stdout: pass True (for wsgi apps) to prevent any python print outputs to stdout.
+        :param multi_threading: pass `True` if this instance will be used in a multi-threading app.
+        :param suppress_stdout: pass `True` (for wsgi apps) to prevent any python print outputs to stdout.
         """
         self.startup_beg: datetime.datetime = datetime.datetime.now()   #: begin of app startup datetime
         app_path = sys.argv[0]
@@ -845,7 +530,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
         """ check folder/file write access for placeholders {ado}, {doc}, {documents}, and {downloads}
 
         correct/redirect paths to subfolders of {videos}, {pictures}, {usr}, especially if os_platform=='android'
-        version > 12 / API-level > 33 (adding the android app permission MANAGE_EXTERNAL_STORAGE did not help).
+        version > 12 / API-level > 33 (adding the Android app permission MANAGE_EXTERNAL_STORAGE did not help).
         """
         file_content = "check right file content"
         for placeholder in [_ for _ in ('ado', 'doc', 'documents', 'downloads') if _ in PATH_PLACEHOLDERS]:
@@ -895,7 +580,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
     def active_log_stream(self) -> StringIO | TextIO | None:
         """ check if ae logging is active and if yes, then return the currently used log stream (read-only property).
 
-        :return:                log file or buf stream if logging is activated, else None.
+        :return:                log file or buf stream if logging is activated, else `None`.
         """
         with log_file_lock:
             return self._log_file_stream or self._log_buf_stream
@@ -924,17 +609,17 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
 
     @property
     def debug(self) -> bool:
-        """ True if the app is in debug mode. """
+        """ `True` if the app is in debug mode. """
         return self._debug_level >= DEBUG_LEVEL_ENABLED
 
     @property
     def is_main_app(self) -> bool:
-        """ returns True if this app instance is the main/first one or if there is already no main app instance. """
+        """ returns `True` if this app instance is the main/first one or if there is already no main app instance. """
         return main_app_instance() in (None, self)
 
     @property
     def verbose(self) -> bool:
-        """ True if the app is in verbose debug mode. """
+        """ `True` if the app is in verbose debug mode. """
         return self._debug_level >= DEBUG_LEVEL_VERBOSE
 
     def call_method(self, callback: Callable | str, *args, **kwargs) -> Any:
@@ -944,7 +629,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
         :param args:                args passed to the main app method to be called.
         :param kwargs:              kwargs passed to the main app method to be called.
         :return:                    the return value of the called method
-                                    or None if the callback method throws exception/does not exist.
+                                    or `None` if the callback method throws exception/does not exist.
         """
         if isinstance(callback, str):
             callback = getattr(self, callback, None)    # type: ignore
@@ -958,7 +643,6 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
 
         return None
 
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def init_logging(self, py_logging_params: dict[str, Any] | None = None, log_file_name: str = "",
                      log_file_size_max: float = LOG_FILE_MAX_SIZE, log_with_timestamp: bool | str = False,
                      disable_buffering: bool = False):
@@ -969,12 +653,9 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
                                     are ignored.
         :param log_file_name:       default log file name for ae logging (def='' - ae logging disabled).
         :param log_file_size_max:   max. size in MB of ae log file (def=LOG_FILE_MAX_SIZE).
-        :param log_with_timestamp:  add a timestamp prefix to each log line if True or a non-empty strftime compatible
+        :param log_with_timestamp:  add a timestamp prefix to each log line if `True` or a non-empty strftime compatible
                                     format string.
-        :param disable_buffering:   pass True to disable ae log buffering at app startup.
-
-        log files and config values will be initialized as late as possible in :meth:`~AppBase.log_file_check`, e.g.,
-        indirectly triggered by a request to a config variable via :meth:`~AppBase._parse_args` (like `logFile`).
+        :param disable_buffering:   pass `True` to disable ae log buffering at app startup.
         """
         with log_file_lock:
             if py_logging_params:                   # init python logging - app is using python logging module
@@ -995,25 +676,10 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
     def log_line_prefix(self) -> str:
         """ compile prefix of log print-out line for this :class:`AppBase` instance.
 
-        the line prefix consists of (depending on the individual values of either a module variable or of an
-        attribute this app instance):
-
-        * :data:`_multi_threading_activated`: if True, then the thread id gets printed surrounded with
-          angle brackets (< and >), right aligned and space padded to a minimum of 6 characters.
-        * :attr:`sys_env_id`: if not empty, then printed surrounded with curly brackets ({ and }), left aligned
-          and space padded to a minimum of 4 characters.
-        * :attr:`_log_with_timestamp`: if (a) True or (b) a non-empty string, then the system time
-          (determined with :meth:`~datetime.datetime.now`) gets printed in the format specified either by
-          (a) the :data:`~ae.base.DATE_TIME_ISO` constant or (b) the string in this attribute.
-
-        this method is using the instance attribute :attr:`_last_log_line_prefix` to keep a copy of
-        the last printed log line prefix to prevent the printout of duplicate characters in consecutive
-        log lines.
-
         :return:                log file line prefix string including one space as a separator character at the end.
         """
         parts = []
-        if _multi_threading_activated:
+        if _MULTI_THREADING_ACTIVATED:
             parts.append(f"<{threading.get_ident(): >6}>")
         if self.app_key[-1] != APP_KEY_SEP:
             parts.append(f"{{{self.app_key: <6}}}")
@@ -1036,11 +702,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
         :param curr_stream:     currently used stream.
         :return:                stream passed into :paramref:`~log_file_check.curr_stream` or
                                 new/redirected stream of :paramref:`~log_file_check.curr_stream` or
-                                None if :paramref:`~log_file_check.curr_stream` is None.
-
-        for already opened log files, check if the log file is big enough, and if yes, then do a file rotation. if the
-        log file is not opened but the log file name got already set, then check if the log startup buffer is active.
-        if yes, then create a new log file, pass log buffer content to it and close the log buffer.
+                                `None` if :paramref:`~log_file_check.curr_stream` is `None`.
         """
         old_stream = new_stream = None
         with log_file_lock:
@@ -1067,17 +729,15 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
         return curr_stream
 
     def print_out(self, *objects, file: TextIO | None = None, **kwargs):
-        """ app-instance-specific print-outs.
+        """ app-instance-specific print-outs (has an alias named :meth:`.po`).
 
         :param objects:         objects to be printed out.
-        :param file:            output stream object to be printed to (def=None). passing None on a main app instance
-                                will print the objects to the standard output and any active log files. on the contrary,
-                                on a sub-app/sub-thread instance with an active log file, the print-out
+        :param file:            output stream object to be printed to (def=`None`). passing `None` on a main app
+                                instance will print the objects to the standard output and any active log files. on
+                                the contrary, on a sub-app/sub-thread instance with an active log file, the print-out
                                 will get redirected exclusively/only to the log file of this sub-app instance.
         :param kwargs:          all the other supported kwargs of this method are documented
                                 :func:`at the print_out() function of this module <print_out>`.
-
-        .. hint:: this method has an alias named :meth:`.po`
         """
         if file is None and main_app_instance() is not self:  # self.is_main_app==True when main_app_instance() is None
             with log_file_lock:
@@ -1091,13 +751,11 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
     po = print_out          #: alias of method :meth:`.print_out`
 
     def debug_out(self, *objects, **kwargs):
-        """ print objects if :attr:`the current debug level <core.AppBase.debug_level>` of this app instance is enabled.
+        """ print objects if the debug level of this app instance is enabled (has an alias named :meth:`.dpo`).
 
         :param objects:             objects to be printed out.
         :param kwargs:              all the supported kwargs of this method are documented at the
                                     :func:`print_out() function <core.print_out>`.
-
-        .. hint:: this method has an alias named :meth:`.dpo`.
         """
         if self.debug_level >= DEBUG_LEVEL_ENABLED:
             self.po(*objects, **kwargs)
@@ -1105,15 +763,13 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
     dpo = debug_out         #: alias of method :meth:`.debug_out`
 
     def verbose_out(self, *objects, **kwargs):
-        """ special verbose debug version of :func:`builtin print() function <print>`.
+        """ print objects only on verbose debug level (has an alias named :meth:`.vpo`).
 
         :param objects:         objects to be printed out.
         :param kwargs:          the :paramref:`~.core.AppBase.print_out.file` argument is documented at the
                                 :meth:`~.core.AppBase.print_out` method of the :class:`~.core.AppBase` class. all other
                                 supported kwargs of this method are documented at the
                                 :func:`print_out() function <~ae.core.print_out>` of the :mod:`~.core` module.
-
-        .. hint:: this method has an alias named :meth:`.vpo`.
         """
         if self.debug_level >= DEBUG_LEVEL_VERBOSE:
             self.po(*objects, **kwargs)
@@ -1124,7 +780,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
         """ shutdown this app instance, and if it is the main app instance, then also any created sub-app-instances.
 
         :param exit_code:       set application OS exit code - ignored if this is NOT the main app instance (def=0).
-                                pass None to prevent call of sys.exit(exit_code).
+                                pass `None` to prevent call of sys.exit(exit_code).
         :param error_message:   optional shutdown error message.
         :param timeout:         optional timeout float value in seconds used for the thread termination/joining, for the
                                 shutdowns of the app/sub-app instances and for the acquisition of the threading locks of
@@ -1150,7 +806,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
 
         if is_main_app_instance:
             _shut_down_sub_app_instances(timeout=timeout)
-            if _multi_threading_activated:
+            if _MULTI_THREADING_ACTIVATED:
                 _join_app_threads(timeout=timeout)
 
         log_lock = (False if force else log_file_lock.acquire(**aqc_kwargs))    # pylint: disable=consider-using-with
@@ -1190,7 +846,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
     def _std_out_err_redirection(self, redirect: bool):
         """ enable/disable the redirection of the standard output/error TextIO streams if needed.
 
-        :param redirect:        pass ``True`` to enable or ``False`` to disable the redirection.
+        :param redirect:        pass `True` to enable or `False` to disable the redirection.
         """
         is_main_app_instance = main_app_instance() is self          # is_main_app==True when main_app_instance() is None
         if redirect:
@@ -1202,9 +858,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
                 else:
                     # pylint: disable-next=unspecified-encoding, consider-using-with
                     std_out = self._nul_std_out = open(os.devnull, 'w')
-                # noinspection PyInvalidCast,PyTypeChecker
                 sys.stdout = cast(TextIO, _PrintingReplicator(sys_out_obj=std_out))
-                # noinspection PyInvalidCast
                 sys.stderr = cast(TextIO, _PrintingReplicator(sys_out_obj=ori_std_err))
         else:
             if is_main_app_instance:
@@ -1225,11 +879,8 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
         """
         try:
             try:
-                # cannot use print_out() here because of recursions on log file rotation, so use built-in print()
-                # noinspection PyTypeChecker
-                print(file=stream_file)
+                print(file=stream_file)  # cannot use print_out() here because of recursions on log file rotation
                 if self.debug:
-                    # noinspection PyTypeChecker
                     print('EoF', file=stream_file)
             except Exception as ex:     # pylint: disable=broad-except
                 self.po(f"Ignorable {stream_name} end-of-file marker exception={ex}", logger=_LOGGER)
@@ -1251,13 +902,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
             stream.close()
 
     def _open_log_file(self):
-        """ open the ae log file with a path and file name specified by :attr:`_log_file_name`.
-
-        tries to create a log subfolder - if specified in :attr:`_log_file_name` and
-        the folder does not exist (folder creation is limited to one folder level).
-
-        .. note:: an already existing file with the same file name will be overwritten (file contents get lost!).
-        """
+        """ open the ae log file with a path and file name specified by :attr:`_log_file_name`. """
         log_dir = os_path_dirname(self._log_file_name)
         if log_dir and not os_path_isdir(log_dir):
             os.mkdir(log_dir)
@@ -1272,8 +917,7 @@ class AppBase:  # pylint: disable=too-many-instance-attributes
             stream.close()
 
     def _rename_log_file(self):
-        """ rename rotating log file while keeping first/startup log and log file count below :data:`MAX_NUM_LOG_FILE`.
-        """
+        """ rename rotating log file, keeping first/startup log and log file count below :data:`MAX_NUM_LOG_FILES`. """
         file_base, file_ext = os_path_splitext(self._log_file_name)
         dfn = f"{file_base}-{self._log_file_index:0>{LOG_FILE_IDX_WIDTH}}{file_ext}"
         if os_path_isfile(dfn):
